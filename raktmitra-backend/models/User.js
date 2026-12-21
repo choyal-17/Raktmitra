@@ -24,7 +24,6 @@ const userSchema = new mongoose.Schema(
     phone: {
       type: String,
       required: true,
-      trim: true,
     },
 
     bloodGroup: {
@@ -36,13 +35,11 @@ const userSchema = new mongoose.Schema(
     city: {
       type: String,
       required: true,
-      trim: true,
     },
 
     state: {
       type: String,
       required: true,
-      trim: true,
     },
 
     age: {
@@ -60,6 +57,25 @@ const userSchema = new mongoose.Schema(
       default: "USER",
     },
 
+    // ================= EMAIL VERIFICATION =================
+
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
+
+    emailVerificationOTP: {
+      type: String,
+      default: null,
+    },
+
+    emailVerificationOTPExpires: {
+      type: Date,
+      default: null,
+    },
+
+    // ================= DONOR INFORMATION =================
+
     isAvailable: {
       type: Boolean,
       default: true,
@@ -72,20 +88,6 @@ const userSchema = new mongoose.Schema(
     totalDonations: {
       type: Number,
       default: 0,
-    },
-
-    // Email verification
-    isEmailVerified: {
-      type: Boolean,
-      default: false,
-    },
-
-    emailOtp: {
-      type: String,
-    },
-
-    emailOtpExpires: {
-      type: Date,
     },
   },
   {

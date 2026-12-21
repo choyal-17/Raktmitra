@@ -34,10 +34,30 @@ import VerifyEmail from "./component/VerifyEmail";
 function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
-  const role = localStorage.getItem("role"); // "ADMIN" or "USER"
-  const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
+  const [authState, setAuthState] = useState(() => ({
+    role: localStorage.getItem("role"),
+    isLoggedIn: localStorage.getItem("isLoggedIn") === "true",
+  }));
+
+  const { role, isLoggedIn } = authState;
 
   const showSidebar = !isLoggedIn || role === "USER";
+
+  useEffect(() => {
+    const syncAuth = () => {
+      setAuthState({
+        role: localStorage.getItem("role"),
+        isLoggedIn: localStorage.getItem("isLoggedIn") === "true",
+      });
+    };
+    window.addEventListener("authChange", syncAuth);
+    window.addEventListener("storage", syncAuth);
+    return () => {
+      window.removeEventListener("authChange", syncAuth);
+      window.removeEventListener("storage", syncAuth);
+    };
+  }, []);
+
    useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 768);

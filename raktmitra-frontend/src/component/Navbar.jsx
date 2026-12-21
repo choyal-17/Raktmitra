@@ -13,15 +13,27 @@ const Navbar = () => {
   });
 
   useEffect(() => {
-    // Load user data on mount
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (e) {
-        console.error("Error parsing user data");
+    const loadUser = () => {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch (e) {
+          console.error("Error parsing user data");
+          setUser(null);
+        }
+      } else {
+        setUser(null);
       }
-    }
+    };
+
+    loadUser();
+    window.addEventListener("authChange", loadUser);
+    window.addEventListener("storage", loadUser);
+    return () => {
+      window.removeEventListener("authChange", loadUser);
+      window.removeEventListener("storage", loadUser);
+    };
   }, []);
 
   const handleLogout = () => {
@@ -30,6 +42,8 @@ const Navbar = () => {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       localStorage.removeItem("isLoggedIn");
+      localStorage.removeItem("role");
+      window.dispatchEvent(new Event("authChange"));
 
       // 2. Manual Bootstrap Cleanup 
       // This removes the grey overlay and restores scrolling to the page

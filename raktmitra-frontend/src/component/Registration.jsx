@@ -109,6 +109,19 @@ const Registration = () => {
       // =================================================
 
       if (!response.ok) {
+        if (data.emailVerificationRequired) {
+          setMessage(
+            data.message || "Please verify your email."
+          );
+          setTimeout(() => {
+            navigate("/verify-email", {
+              state: {
+                email: data.email || email,
+              },
+            });
+          }, 1000);
+          return;
+        }
         throw new Error(
           data.message ||
             "Registration failed"

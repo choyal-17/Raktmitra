@@ -1,12 +1,16 @@
 const router = require("express").Router();
+
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const nodemailer = require("nodemailer");
+const crypto = require("crypto");
 
 const User = require("../models/User");
 const auth = require("../middleware/auth");
 
-// ================= EMAIL TRANSPORTER =================
+// =====================================================
+// EMAIL CONFIGURATION
+// =====================================================
 
 const transporter = nodemailer.createTransport({
   service: "gmail",
@@ -16,13 +20,24 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-// ================= GENERATE OTP =================
+// =====================================================
+// OTP GENERATION + HASH
+// =====================================================
 
 const generateOTP = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
-// ================= SANITIZE USER =================
+const hashOTP = (otp) => {
+  return crypto
+    .createHash("sha256")
+    .update(otp)
+    .digest("hex");
+};
+
+// =====================================================
+// SANITIZE USER
+// =====================================================
 
 const sanitize = (user) => ({
   _id: user._id,
@@ -39,9 +54,13 @@ const sanitize = (user) => ({
   isEmailVerified: user.isEmailVerified,
 });
 
-// ================= REGISTER =================
+// =====================================================
+// REGISTER
+// =====================================================
 
 router.post("/register", async (req, res) => {
+  let createdUser = null;
+
   try {
     const {
       name,
@@ -55,7 +74,8 @@ router.post("/register", async (req, res) => {
       gender,
     } = req.body;
 
-    // Required fields
+    // ---------------- VALIDATION ----------------
+
     if (
       !name ||
       !email ||
@@ -71,141 +91,199 @@ router.post("/register", async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = email.trim().toLowerCase();
 
-    // Check existing user
+    // ---------------- CHECK EMAIL ----------------
+
     const existingUser = await User.findOne({
       email: normalizedEmail,
     });
 
     if (existingUser) {
+      // User exists but email is not verified
+      if (!existingUser.isEmailVerified) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Email already registered but not verified. Please verify your email.",
+          emailVerificationRequired: true,
+          email: normalizedEmail,
+        });
+      }
+
+      // User already verified
       return res.status(400).json({
         success: false,
         message: "Email already registered",
       });
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    // ---------------- PASSWORD HASH ----------------
 
-    // Generate OTP
+    const hashedPassword = await bcrypt.hash(
+      password,
+      10
+    );
+
+    // ---------------- GENERATE OTP ----------------
+
     const otp = generateOTP();
 
-    // OTP valid for 10 minutes
-    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    // Store HASH of OTP in database
+    const otpHash = hashOTP(otp);
 
-    // Create user
-    const user = await User.create({
-      name,
+    // OTP valid for 10 minutes
+    const otpExpires = new Date(
+      Date.now() + 10 * 60 * 1000
+    );
+
+    // ---------------- CREATE USER ----------------
+
+    createdUser = await User.create({
+      name: name.trim(),
+
       email: normalizedEmail,
+
       password: hashedPassword,
-      phone,
+
+      phone: phone.trim(),
+
       bloodGroup,
-      city,
-      state,
-      age,
-      gender,
+
+      city: city.trim(),
+
+      state: state.trim(),
+
+      age: age ? Number(age) : undefined,
+
+      gender: gender || undefined,
+
       role: "USER",
 
+      // Email verification
       isEmailVerified: false,
-      emailOtp: otp,
-      emailOtpExpires: otpExpires,
+
+      emailVerificationOTP: otpHash,
+
+      emailVerificationOTPExpires: otpExpires,
     });
 
-    // Send OTP email
-    try {
-      await transporter.sendMail({
-        from: `"RaktMitra" <${process.env.EMAIL_USER}>`,
-        to: normalizedEmail,
-        subject: "RaktMitra - Email Verification OTP",
+    // ---------------- SEND EMAIL ----------------
 
-        html: `
-          <div style="
+    await transporter.sendMail({
+      from: `"RaktMitra" <${process.env.EMAIL_USER}>`,
+
+      to: normalizedEmail,
+
+      subject: "RaktMitra - Verify Your Email",
+
+      html: `
+        <div
+          style="
             font-family: Arial, sans-serif;
+            padding: 20px;
             max-width: 600px;
             margin: auto;
-            padding: 30px;
-            border: 1px solid #ddd;
-            border-radius: 10px;
-          ">
+          "
+        >
 
-            <h2 style="color: #dc3545;">
-              Welcome to RaktMitra ❤️
-            </h2>
+          <h2 style="color: #dc3545;">
+            Welcome to RaktMitra ❤️
+          </h2>
 
-            <p>Hello <strong>${name}</strong>,</p>
+          <p>
+            Hello <strong>${name}</strong>,
+          </p>
 
-            <p>
-              Thank you for registering with RaktMitra.
-              Please verify your email address using the OTP below:
-            </p>
+          <p>
+            Thank you for registering with RaktMitra.
+          </p>
 
-            <div style="
-              text-align: center;
-              margin: 30px 0;
-            ">
-              <span style="
-                font-size: 32px;
-                font-weight: bold;
-                letter-spacing: 8px;
-                background: #f5f5f5;
-                padding: 15px 25px;
-                border-radius: 8px;
-              ">
-                ${otp}
-              </span>
-            </div>
+          <p>
+            Your email verification OTP is:
+          </p>
 
-            <p>
-              This OTP is valid for <strong>10 minutes</strong>.
-            </p>
+          <h1
+            style="
+              color: #dc3545;
+              letter-spacing: 8px;
+              background: #f8f9fa;
+              padding: 15px;
+              width: fit-content;
+            "
+          >
+            ${otp}
+          </h1>
 
-            <p>
-              Please do not share this OTP with anyone.
-            </p>
+          <p>
+            This OTP is valid for
+            <strong>10 minutes</strong>.
+          </p>
 
-            <br>
+          <p>
+            Please do not share this OTP with anyone.
+          </p>
 
-            <p>
-              Regards,<br>
-              <strong>RaktMitra Team</strong>
-            </p>
+          <hr />
 
-          </div>
-        `,
-      });
-    } catch (emailError) {
-      console.error("Email sending error:", emailError);
+          <p style="color: #777;">
+            RaktMitra - वो दोस्ती जो ज़िंदगी बचाए ❤️
+          </p>
 
-      // Delete user if email could not be sent
-      await User.findByIdAndDelete(user._id);
+        </div>
+      `,
+    });
 
-      return res.status(500).json({
-        success: false,
-        message: "Unable to send verification email. Please try again.",
-      });
+    // ---------------- RESPONSE ----------------
+
+    return res.status(201).json({
+      success: true,
+
+      message:
+        "Registration successful. Verification OTP sent to your email.",
+
+      email: normalizedEmail,
+
+      emailVerificationRequired: true,
+    });
+
+  } catch (error) {
+    console.error("Registration Error:", error);
+
+    // If email sending fails,
+    // remove the unverified user
+
+    if (createdUser) {
+      try {
+        await User.findByIdAndDelete(
+          createdUser._id
+        );
+      } catch (deleteError) {
+        console.error(
+          "Error deleting unverified user:",
+          deleteError
+        );
+      }
     }
 
-    res.status(201).json({
-      success: true,
-      message: "Registration successful. OTP sent to your email.",
-      email: normalizedEmail,
-    });
-  } catch (error) {
-    console.error("Registration error:", error);
-
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: error.message,
+
+      message:
+        "Registration failed. Please check email configuration and try again.",
     });
   }
 });
 
-// ================= VERIFY EMAIL =================
+// =====================================================
+// VERIFY EMAIL OTP
+// =====================================================
 
 router.post("/verify-email", async (req, res) => {
   try {
     const { email, otp } = req.body;
+
+    // ---------------- VALIDATION ----------------
 
     if (!email || !otp) {
       return res.status(400).json({
@@ -214,7 +292,11 @@ router.post("/verify-email", async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = email
+      .trim()
+      .toLowerCase();
+
+    // ---------------- FIND USER ----------------
 
     const user = await User.findOne({
       email: normalizedEmail,
@@ -227,7 +309,8 @@ router.post("/verify-email", async (req, res) => {
       });
     }
 
-    // Already verified
+    // ---------------- ALREADY VERIFIED ----------------
+
     if (user.isEmailVerified) {
       return res.status(400).json({
         success: false,
@@ -235,58 +318,89 @@ router.post("/verify-email", async (req, res) => {
       });
     }
 
-    // OTP missing
-    if (!user.emailOtp || !user.emailOtpExpires) {
+    // ---------------- CHECK OTP EXISTS ----------------
+
+    if (
+      !user.emailVerificationOTP ||
+      !user.emailVerificationOTPExpires
+    ) {
       return res.status(400).json({
         success: false,
-        message: "OTP not found. Please request a new OTP.",
+        message: "No active OTP found. Please request a new OTP.",
       });
     }
 
-    // OTP expired
-    if (user.emailOtpExpires < new Date()) {
+    // ---------------- CHECK EXPIRY ----------------
+
+    if (
+      user.emailVerificationOTPExpires <
+      new Date()
+    ) {
       return res.status(400).json({
         success: false,
-        message: "OTP has expired. Please request a new OTP.",
+        message:
+          "OTP has expired. Please request a new OTP.",
       });
     }
 
-    // Wrong OTP
-    if (user.emailOtp !== otp.toString().trim()) {
+    // ---------------- HASH ENTERED OTP ----------------
+
+    const enteredOTPHash = hashOTP(
+      otp.toString().trim()
+    );
+
+    // ---------------- COMPARE OTP ----------------
+
+    if (
+      enteredOTPHash !==
+      user.emailVerificationOTP
+    ) {
       return res.status(400).json({
         success: false,
         message: "Invalid OTP",
       });
     }
 
-    // Verify email
+    // ---------------- VERIFY USER ----------------
+
     user.isEmailVerified = true;
 
-    // Remove OTP after successful verification
-    user.emailOtp = undefined;
-    user.emailOtpExpires = undefined;
+    // Clear OTP after successful verification
+    user.emailVerificationOTP = null;
+
+    user.emailVerificationOTPExpires = null;
 
     await user.save();
 
-    res.json({
+    return res.json({
       success: true,
-      message: "Email verified successfully. You can now login.",
-    });
-  } catch (error) {
-    console.error("Email verification error:", error);
 
-    res.status(500).json({
+      message:
+        "Email verified successfully. You can now login.",
+    });
+
+  } catch (error) {
+    console.error(
+      "Verify Email Error:",
+      error
+    );
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Email verification failed",
     });
   }
 });
 
-// ================= RESEND OTP =================
+// =====================================================
+// RESEND OTP
+// =====================================================
 
 router.post("/resend-otp", async (req, res) => {
   try {
     const { email } = req.body;
+
+    // ---------------- VALIDATION ----------------
 
     if (!email) {
       return res.status(400).json({
@@ -295,7 +409,11 @@ router.post("/resend-otp", async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = email
+      .trim()
+      .toLowerCase();
+
+    // ---------------- FIND USER ----------------
 
     const user = await User.findOne({
       email: normalizedEmail,
@@ -308,6 +426,8 @@ router.post("/resend-otp", async (req, res) => {
       });
     }
 
+    // ---------------- CHECK VERIFIED ----------------
+
     if (user.isEmailVerified) {
       return res.status(400).json({
         success: false,
@@ -315,43 +435,68 @@ router.post("/resend-otp", async (req, res) => {
       });
     }
 
-    // Generate new OTP
+    // ---------------- GENERATE NEW OTP ----------------
+
     const otp = generateOTP();
 
-    user.emailOtp = otp;
-    user.emailOtpExpires = new Date(
+    const otpHash = hashOTP(otp);
+
+    const otpExpires = new Date(
       Date.now() + 10 * 60 * 1000
     );
 
+    // ---------------- UPDATE DATABASE ----------------
+
+    user.emailVerificationOTP = otpHash;
+
+    user.emailVerificationOTPExpires =
+      otpExpires;
+
     await user.save();
 
-    // Send new OTP
+    // ---------------- SEND EMAIL ----------------
+
     await transporter.sendMail({
       from: `"RaktMitra" <${process.env.EMAIL_USER}>`,
+
       to: normalizedEmail,
-      subject: "RaktMitra - New Verification OTP",
+
+      subject:
+        "RaktMitra - New Verification OTP",
 
       html: `
-        <div style="
-          font-family: Arial, sans-serif;
-          max-width: 600px;
-          margin: auto;
-          padding: 30px;
-        ">
+        <div
+          style="
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 600px;
+            margin: auto;
+          "
+        >
 
-          <h2>RaktMitra Email Verification</h2>
+          <h2 style="color: #dc3545;">
+            RaktMitra Email Verification
+          </h2>
 
-          <p>Your new verification OTP is:</p>
+          <p>
+            Your new verification OTP is:
+          </p>
 
-          <h1 style="
-            letter-spacing: 8px;
-            text-align: center;
-          ">
+          <h1
+            style="
+              color: #dc3545;
+              letter-spacing: 8px;
+              background: #f8f9fa;
+              padding: 15px;
+              width: fit-content;
+            "
+          >
             ${otp}
           </h1>
 
           <p>
-            This OTP is valid for <strong>10 minutes</strong>.
+            This OTP is valid for
+            <strong>10 minutes</strong>.
           </p>
 
           <p>
@@ -362,25 +507,33 @@ router.post("/resend-otp", async (req, res) => {
       `,
     });
 
-    res.json({
+    return res.json({
       success: true,
-      message: "New OTP sent successfully",
+      message: "New OTP sent to your email",
     });
-  } catch (error) {
-    console.error("Resend OTP error:", error);
 
-    res.status(500).json({
+  } catch (error) {
+    console.error(
+      "Resend OTP Error:",
+      error
+    );
+
+    return res.status(500).json({
       success: false,
       message: "Unable to resend OTP",
     });
   }
 });
 
-// ================= LOGIN =================
+// =====================================================
+// LOGIN
+// =====================================================
 
 router.post("/signin", async (req, res) => {
   try {
     const { email, password } = req.body;
+
+    // ---------------- VALIDATION ----------------
 
     if (!email || !password) {
       return res.status(400).json({
@@ -389,7 +542,11 @@ router.post("/signin", async (req, res) => {
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = email
+      .trim()
+      .toLowerCase();
+
+    // ---------------- FIND USER ----------------
 
     const user = await User.findOne({
       email: normalizedEmail,
@@ -402,7 +559,8 @@ router.post("/signin", async (req, res) => {
       });
     }
 
-    // Check password
+    // ---------------- PASSWORD CHECK ----------------
+
     const passwordMatch = await bcrypt.compare(
       password,
       user.password
@@ -415,109 +573,137 @@ router.post("/signin", async (req, res) => {
       });
     }
 
-    // Check email verification
+    // =================================================
+    // EMAIL VERIFICATION CHECK
+    // =================================================
+
+    // IMPORTANT:
+    // Login par OTP nahi bhejna.
+    // Sirf check karna hai ki registration ke time
+    // email verify hua tha ya nahi.
+
     if (!user.isEmailVerified) {
       return res.status(403).json({
         success: false,
-        message: "Please verify your email before logging in.",
+
+        message:
+          "Please verify your email before logging in.",
+
+        emailVerificationRequired: true,
+
+        email: normalizedEmail,
       });
     }
 
-    // Generate JWT
+    // ---------------- JWT ----------------
+
     const token = jwt.sign(
       {
         id: user._id,
       },
+
       process.env.JWT_SECRET,
+
       {
         expiresIn: "7d",
       }
     );
 
-    res.json({
+    return res.json({
       success: true,
+
       message: "Login successful",
+
       token,
+
       user: sanitize(user),
     });
-  } catch (error) {
-    console.error("Login error:", error);
 
-    res.status(500).json({
+  } catch (error) {
+    console.error(
+      "Login Error:",
+      error
+    );
+
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
   }
 });
 
-// ================= CURRENT USER =================
+// =====================================================
+// CURRENT USER
+// =====================================================
 
-router.get("/user/details", auth, async (req, res) => {
-  try {
-    const user = await User.findById(req.user._id).select("-password");
+router.get(
+  "/user/details",
+  auth,
+  async (req, res) => {
+    try {
+      const user = await User.findById(
+        req.user._id
+      ).select("-password");
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found",
+      res.json(user);
+
+    } catch (error) {
+      res.status(500).json({
+        message: error.message,
       });
     }
-
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
   }
-});
+);
 
-// ================= UPDATE USER =================
+// =====================================================
+// UPDATE USER
+// =====================================================
 
-router.put("/update", auth, async (req, res) => {
-  try {
-    const allowedFields = [
-      "name",
-      "phone",
-      "city",
-      "state",
-      "age",
-      "gender",
-      "isAvailable",
-      "lastDonatedAt",
-    ];
+router.put(
+  "/update",
+  auth,
+  async (req, res) => {
+    try {
+      const allowedFields = [
+        "name",
+        "phone",
+        "city",
+        "state",
+        "age",
+        "gender",
+        "isAvailable",
+        "lastDonatedAt",
+      ];
 
-    const updates = {};
+      const updates = {};
 
-    allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
-      }
-    });
+      allowedFields.forEach((field) => {
+        if (
+          req.body[field] !== undefined
+        ) {
+          updates[field] =
+            req.body[field];
+        }
+      });
 
-    const user = await User.findByIdAndUpdate(
-      req.user._id,
-      updates,
-      {
-        new: true,
-        runValidators: true,
-      }
-    ).select("-password");
+      const user =
+        await User.findByIdAndUpdate(
+          req.user._id,
+          updates,
+          {
+            new: true,
+            runValidators: true,
+          }
+        ).select("-password");
 
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found",
+      res.json(user);
+
+    } catch (error) {
+      res.status(500).json({
+        message: error.message,
       });
     }
-
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
   }
-});
+);
 
 module.exports = router;

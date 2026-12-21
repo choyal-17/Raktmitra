@@ -16,13 +16,15 @@ export default defineConfig({
     proxy: {
       // proxy API requests
       '/api': {
-        target: 'https://raktmitrabackend.onrender.com',
+        // target: 'https://raktmitrabackend.onrender.com',
+        target: 'http://localhost:8080',
         changeOrigin: true,
         secure: false,
       },
       // proxy image uploads or static resources
       '/uploads': {
-        target: 'https://raktmitrabackend.onrender.com',
+        // target: 'https://raktmitrabackend.onrender.com',
+        target: 'http://localhost:8080',
         changeOrigin: true,
         secure: false,
       },

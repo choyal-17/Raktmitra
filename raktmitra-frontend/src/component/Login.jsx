@@ -128,6 +128,8 @@ const Login = () => {
         data.user.role || "USER"
       );
 
+      window.dispatchEvent(new Event("authChange"));
+
       setMessage("✅ Login successful!");
 
       // =================================================
