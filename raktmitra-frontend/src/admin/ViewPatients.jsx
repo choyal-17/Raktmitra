@@ -52,7 +52,7 @@ const ViewPatient = () => {
         }
 
         const data = await response.json();
-        setPatients(data);
+        setPatients(Array.isArray(data) ? data : data.patients || []);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -83,7 +83,7 @@ const ViewPatient = () => {
       }
 
       // Remove deleted patient from UI
-      setPatients((prev) => prev.filter((p) => p.id !== id));
+      setPatients((prev) => prev.filter((p) => (p._id || p.id) !== id));
       alert("Patient deleted successfully!");
     } catch (err) {
       alert("Error: " + err.message);
@@ -136,7 +136,7 @@ const ViewPatient = () => {
       ) : (
         <Row xs={1} md={2} lg={3} className="g-4">
           {patients.map((patient) => (
-            <Col key={patient.id}>
+            <Col key={patient._id || patient.id}>
               <Card className="patient-card shadow-lg h-100 border-0 rounded-4">
                 {/* === Patient Initial Circle === */}
                 <div className="image-container">
@@ -192,7 +192,7 @@ const ViewPatient = () => {
                     <Button
                       variant="outline-danger"
                       size="sm"
-                      onClick={() => handleDelete(patient.id)}
+                      onClick={() => handleDelete(patient._id || patient.id)}
                     >
                       <FaTrashAlt className="me-2" />
                       Delete

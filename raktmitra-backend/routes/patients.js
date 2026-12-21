@@ -142,4 +142,28 @@ router.get("/admin/patient/:id", auth, admin, async (req, res) => {
   }
 });
 
+// DELETE /admin/patient/:id
+router.delete("/admin/patient/:id", auth, admin, async (req, res) => {
+  try {
+    const patient = await Patient.findByIdAndDelete(req.params.id);
+
+    if (!patient) {
+      return res.status(404).json({
+        success: false,
+        message: "Patient not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Patient deleted successfully",
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: err.message,
+    });
+  }
+});
+
 module.exports = router;

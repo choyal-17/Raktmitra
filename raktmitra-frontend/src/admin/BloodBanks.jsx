@@ -22,7 +22,7 @@ const BloodBanks = () => {
 
       if (response.ok) {
         const data = await response.json();
-        setBanks(data);
+        setBanks(Array.isArray(data) ? data : data.banks || []);
       } else {
         alert(`Failed to fetch banks! (${response.status})`);
       }
@@ -52,7 +52,7 @@ const BloodBanks = () => {
 
       if (response.ok) {
         alert("Bank deleted successfully!");
-        setBanks((prevBanks) => prevBanks.filter((bank) => bank.id !== id));
+        setBanks((prevBanks) => prevBanks.filter((bank) => (bank._id || bank.id) !== id));
       } else {
         alert(`Failed to delete bank! (${response.status})`);
       }
@@ -88,25 +88,25 @@ const BloodBanks = () => {
           <p className="text-center text-muted">No banks found.</p>
         ) : (
           banks.map((bank) => (
-            <div key={bank.id} className="col-md-4 mb-4">
+            <div key={bank._id || bank.id} className="col-md-4 mb-4">
               <div className="card shadow-sm h-100 border-0 rounded-3">
                 <div className="card-body">
                   <h5 className="card-title text-danger fw-bold">
-                    {bank.bankName}
+                    {bank.name || bank.bankName}
                   </h5>
                   <p className="card-text text-secondary">
-                    {bank.address}, {bank.city}, {bank.state} - {bank.pincode}
+                    {bank.address}, {bank.city}, {bank.state}{bank.pincode ? ` - ${bank.pincode}` : ""}
                   </p>
                   <div className="d-flex justify-content-between mt-3">
                     <button
                       className="btn btn-sm btn-warning px-3"
-                      onClick={() => handleEdit(bank.id)}
+                      onClick={() => handleEdit(bank._id || bank.id)}
                     >
                       Edit
                     </button>
                     <button
                       className="btn btn-sm btn-danger px-3"
-                      onClick={() => handleDelete(bank.id)}
+                      onClick={() => handleDelete(bank._id || bank.id)}
                     >
                       Delete
                     </button>

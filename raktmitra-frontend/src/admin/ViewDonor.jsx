@@ -51,7 +51,7 @@ const ViewDonor = () => {
         }
 
         const data = await response.json();
-        setDonors(data);
+        setDonors(Array.isArray(data) ? data : data.donors || []);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -78,7 +78,7 @@ const ViewDonor = () => {
 
       if (!response.ok) throw new Error("Failed to delete donor");
 
-      setDonors(donors.filter((donor) => donor.id !== id));
+      setDonors((prev) => prev.filter((donor) => (donor._id || donor.id) !== id));
       alert("Donor deleted successfully!");
     } catch (err) {
       alert("Error deleting donor: " + err.message);
@@ -104,9 +104,9 @@ const ViewDonor = () => {
 
       if (!response.ok) throw new Error("Failed to update donor status");
 
-      setDonors(
-        donors.map((donor) =>
-          donor.id === id ? { ...donor, status: !currentStatus } : donor
+      setDonors((prev) =>
+        prev.map((donor) =>
+          (donor._id || donor.id) === id ? { ...donor, status: !currentStatus } : donor
         )
       );
     } catch (err) {
@@ -163,7 +163,7 @@ const ViewDonor = () => {
       ) : (
         <Row xs={1} md={2} lg={3} className="g-4">
           {donors.map((donor) => (
-            <Col key={donor.id}>
+            <Col key={donor._id || donor.id}>
               <Card className="donor-card shadow-lg h-100 border-0 rounded-4">
                 {/* Donor Image or Initial */}
                 <div className="image-container">
@@ -233,7 +233,7 @@ const ViewDonor = () => {
                     <Button
                       variant={donor.status ? "outline-secondary" : "outline-success"}
                       size="sm"
-                      onClick={() => handleStatusToggle(donor.id, donor.status)}
+                      onClick={() => handleStatusToggle(donor._id || donor.id, donor.status)}
                     >
                       {donor.status ? (
                         <>
@@ -249,7 +249,7 @@ const ViewDonor = () => {
                     <Button
                       variant="outline-danger"
                       size="sm"
-                      onClick={() => handleDelete(donor.id)}
+                      onClick={() => handleDelete(donor._id || donor.id)}
                     >
                       <FaTrash className="me-1" /> Delete
                     </Button>
