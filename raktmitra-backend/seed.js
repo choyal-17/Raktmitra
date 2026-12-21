@@ -18,6 +18,7 @@ const BloodRequest = require('./models/BloodRequest');
 // ─── Dummy Data ────────────────────────────────────────────────────────────────
 
 const usersData = [
+  { name: 'RaktMitra Admin', email: 'admin@raktmitra.com', password: 'Admin@1234', phone: '9999999999', bloodGroup: 'O+', city: 'Bhopal', state: 'Madhya Pradesh', age: 30, gender: 'Other', role: 'ADMIN', isAvailable: false, isEmailVerified: true },
   { name: 'Aarav Sharma',  email: 'aarav@example.com',  password: 'Test@1234', phone: '9876543210', bloodGroup: 'A+',  city: 'Bhopal',    state: 'Madhya Pradesh', age: 28, gender: 'Male',   isAvailable: true,  totalDonations: 3 },
   { name: 'Priya Verma',   email: 'priya@example.com',  password: 'Test@1234', phone: '9812345678', bloodGroup: 'B+',  city: 'Indore',    state: 'Madhya Pradesh', age: 25, gender: 'Female', isAvailable: true,  totalDonations: 1 },
   { name: 'Rahul Gupta',   email: 'rahul@example.com',  password: 'Test@1234', phone: '9934561234', bloodGroup: 'O+',  city: 'Mumbai',    state: 'Maharashtra',    age: 32, gender: 'Male',   isAvailable: false, totalDonations: 5, lastDonatedAt: new Date('2025-11-10') },
@@ -131,9 +132,13 @@ async function seed() {
     ]);
     console.log('🗑️  Cleared existing data');
 
-    // Hash passwords and insert users
+    // Hash passwords and insert users (mark seeded users as email-verified)
     const hashedUsers = await Promise.all(
-      usersData.map(async (u) => ({ ...u, password: await bcrypt.hash(u.password, 10) }))
+      usersData.map(async (u) => ({
+        ...u,
+        isEmailVerified: true,
+        password: await bcrypt.hash(u.password, 10),
+      }))
     );
     const users = await User.insertMany(hashedUsers);
     console.log(`👤 Inserted ${users.length} users`);
@@ -141,21 +146,25 @@ async function seed() {
     const banks = await BloodBank.insertMany(bloodBanksData);
     console.log(`🏥 Inserted ${banks.length} blood banks`);
 
-    const donors = await Donor.insertMany(buildDonors(users));
+    const regularUsers = users.filter(u => u.role !== 'ADMIN');
+
+    const donors = await Donor.insertMany(buildDonors(regularUsers));
     console.log(`💉 Inserted ${donors.length} donors`);
 
-    const patients = await Patient.insertMany(buildPatients(users));
+    const patients = await Patient.insertMany(buildPatients(regularUsers));
     console.log(`🤕 Inserted ${patients.length} patients`);
 
-    const camps = await BloodCamp.insertMany(buildCamps(users));
+    const camps = await BloodCamp.insertMany(buildCamps(regularUsers));
     console.log(`⛺ Inserted ${camps.length} blood camps`);
 
-    const requests = await BloodRequest.insertMany(buildRequests(users));
+    const requests = await BloodRequest.insertMany(buildRequests(regularUsers));
     console.log(`📋 Inserted ${requests.length} blood requests`);
 
-    console.log('\n🎉 Seed complete! Password for all users: Test@1234');
-    console.log('\n📧 Sample logins:');
-    users.slice(0, 4).forEach(u => console.log(`   ${u.email}  /  Test@1234`));
+    console.log('\n🎉 Seed complete!');
+    console.log('🔐 Predefined Admin Login: admin@raktmitra.com  /  Admin@1234');
+    console.log('👤 Password for all regular users: Test@1234');
+    console.log('\n📧 Sample user logins:');
+    users.filter(u => u.role !== 'ADMIN').slice(0, 4).forEach(u => console.log(`   ${u.email}  /  Test@1234`));
 
   } catch (err) {
     console.error('❌ Seed failed:', err.message);

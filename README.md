@@ -129,14 +129,18 @@ npm run dev
 
 | Collection | Records |
 |------------|---------|
-| Users | 10 |
+| Users | 11 (1 Admin + 10 Users) |
 | Donors | 8 |
 | Patients | 8 |
 | Blood Banks | 10 |
 | Blood Camps | 3 |
 | Blood Requests | 5 |
 
-**Default password for seeded users:** `Test@1234`
+**Predefined Admin Credentials:**
+- **Email (ID):** `admin@raktmitra.com`
+- **Password:** `Admin@1234`
+
+**Default password for seeded regular users:** `Test@1234`
 
 Sample logins:
 - `aarav@example.com` / `Test@1234`
