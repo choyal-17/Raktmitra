@@ -24,6 +24,9 @@ A full-stack **Blood Donation Management Platform** built with the MERN stack, c
 ### 🔐 Login
 ![RaktMitra Login Page](./screenshots/login.png)
 
+### 👨‍💼 Admin Dashboard
+![RaktMitra Admin Dashboard](./screenshots/admin.png)
+
 ---
 
 ## 🚀 Tech Stack
